@@ -16,7 +16,7 @@ module handoff_probe;
     integer dual_granted_arrivals=0;
     integer snapshot_entries=0;
     reg [7:0] admin_group_gen=8'h31;
-    integer old_ack_time=-1, later_query_time=-1;
+    integer old_ack_time=-1, later_query_time=-1, admin_snapshot_accepted=-1;
     reg [7:0] diag_seq=8'hc7;
     integer mode, beat, old_counter=0,new_counter=0,hits=0,holdword=0,holdreceipt=0;
     always #5 clk=~clk;
@@ -25,7 +25,8 @@ module handoff_probe;
         if(source0_valid && source1_valid && grant_lane0 && grant_lane1)
             dual_granted_arrivals=dual_granted_arrivals+1;
         if(admin_request && active_handoff==16'h6b93 && admin_read_id==8'h81) snapshot_entries=8;
-        if(admin_request && old_ack_time>=0 && generation0==8'h32 && admin_group_gen==8'h31)
+        if(handoff_receipt_valid && handoff_receipt_ready) admin_snapshot_accepted=beat-1;
+        if(admin_request && admin_snapshot_accepted>=0 && old_ack_time>=0 && generation0==8'h32 && admin_group_gen==8'h31)
             later_query_time=beat-1;
         if(source0_valid && generation0==8'h31) old_counter=old_counter+1;
         if(source0_valid && generation0==8'h32) new_counter=new_counter+1;
@@ -51,7 +52,7 @@ module handoff_probe;
             diag_valid=beat==17;
             diag_supplement=mode==2 && beat==27;
             ordinary_ack=mode==2 && beat==32;
-            admin_request=mode==2 && beat==38;
+            admin_request=mode==2 && beat==44;
             admin_cancel=mode==2 && beat==53;
             word_valid=beat>=16 && beat<35;
             word_ready=beat<16 || beat>=32;
@@ -59,9 +60,9 @@ module handoff_probe;
             handoff_receipt_ready=beat<26 || beat>=42;
         end
         if(old_counter!=(mode==2?2:4) || new_counter!=(mode==2?2:0) || holdword!=16 || hits!=(mode==2)
-           || holdreceipt!=(mode==2?16:0) || later_query_time!=(mode==2?38:-1) || dual_granted_arrivals!=1) $finish_and_return(2);
-        $display("handoff case=%0d old_events=%0d new_events=%0d request_with_seal=%0d old_word_hold=%0d admin_hold=%0d old_ack=%0d old_admin_query_again=%0d frozen_watermark=%03x dual_granted=%0d requested_list_slots=%0d",
-                 mode,old_counter,new_counter,hits,holdword,holdreceipt,old_ack_time,later_query_time,frozen_watermark,dual_granted_arrivals,snapshot_entries);
+           || holdreceipt!=(mode==2?16:0) || later_query_time!=(mode==2?44:-1) || admin_snapshot_accepted!=(mode==2?42:-1) || dual_granted_arrivals!=1) $finish_and_return(2);
+        $display("handoff case=%0d old_events=%0d new_events=%0d request_with_seal=%0d old_word_hold=%0d admin_hold=%0d old_ack=%0d admin_snapshot_taken=%0d old_admin_query_again=%0d frozen_watermark=%03x dual_granted=%0d requested_list_slots=%0d",
+                 mode,old_counter,new_counter,hits,holdword,holdreceipt,old_ack_time,admin_snapshot_accepted,later_query_time,frozen_watermark,dual_granted_arrivals,snapshot_entries);
         $finish;
     end
 endmodule
